@@ -1,0 +1,794 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>rw2 · Report Viewer</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-chart-matrix@2.0.2/dist/chartjs-chart-matrix.min.js"></script>
+<script src="/reports/chart-builders.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg:      #f4f6f9;
+    --card:    #ffffff;
+    --border:  #e2e8f0;
+    --accent:  #4C9BE8;
+    --accent2: #6366f1;
+    --text:    #1e293b;
+    --muted:   #64748b;
+    --danger:  #ef4444;
+    --radius:  10px;
+    --shadow:  0 1px 4px rgba(0,0,0,0.08), 0 4px 16px rgba(0,0,0,0.04);
+  }
+  body {
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    background: var(--bg); color: var(--text);
+    min-height: 100vh; padding: 0 0 60px;
+  }
+
+  /* ── Header ── */
+  header {
+    background: linear-gradient(135deg, #1e293b 0%, #334155 100%);
+    color: #fff; padding: 18px 32px; display: flex; align-items: center; gap: 14px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+  }
+  header .logo { font-size: 22px; font-weight: 800; letter-spacing: -0.5px; }
+  header .logo span { color: var(--accent); }
+  header .tagline { font-size: 13px; color: #94a3b8; margin-left: 4px; }
+
+  /* ── Layout ── */
+  main { max-width: 960px; margin: 32px auto; padding: 0 20px; display: flex; flex-direction: column; gap: 20px; }
+
+  /* ── Cards ── */
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
+  .card-header { padding: 14px 20px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 10px; background: #fafbfc; }
+  .card-header h2 { font-size: 14px; font-weight: 600; color: var(--text); }
+  .card-header .badge { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 20px; background: var(--accent); color: #fff; }
+  .card-body { padding: 20px; }
+
+  /* ── Form elements ── */
+  label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 5px; }
+  input[type=text], select {
+    width: 100%; padding: 9px 12px; border: 1px solid var(--border);
+    border-radius: 7px; font-size: 14px; color: var(--text);
+    background: #fff; transition: border-color 0.15s, box-shadow 0.15s; font-family: inherit;
+  }
+  input[type=text]:focus, select:focus {
+    outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(76,155,232,0.15);
+  }
+  .row { display: flex; gap: 12px; align-items: flex-end; }
+  .row .grow { flex: 1; }
+
+  /* ── Buttons ── */
+  .btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 9px 18px; border: none; border-radius: 7px;
+    font-size: 13px; font-weight: 600; cursor: pointer;
+    transition: filter 0.15s, transform 0.1s; white-space: nowrap; font-family: inherit;
+  }
+  .btn:active { transform: scale(0.97); }
+  .btn-primary   { background: var(--accent); color: #fff; }
+  .btn-secondary { background: #f1f5f9; color: var(--text); border: 1px solid var(--border); }
+  .btn-ghost     { background: transparent; color: var(--muted); border: 1px solid var(--border); }
+  .btn:disabled  { opacity: 0.45; cursor: not-allowed; }
+  .btn:not(:disabled):hover { filter: brightness(1.07); }
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+
+  /* ── Status ── */
+  .status { font-size: 13px; padding: 10px 14px; border-radius: 7px; display: none; margin-top: 12px; }
+  .status.info    { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; display: block; }
+  .status.success { background: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0; display: block; }
+  .status.error   { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; display: block; }
+  .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; animation: spin 0.6s linear infinite; vertical-align: middle; margin-right: 6px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── Overview ── */
+  .summary-text { font-size: 14px; color: var(--text); line-height: 1.6; margin-bottom: 16px; }
+  .field-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; margin-bottom: 18px; }
+  .field-pill { display: flex; align-items: center; gap: 8px; padding: 7px 11px; border-radius: 7px; border: 1px solid var(--border); background: #f8fafc; font-size: 12px; }
+  .field-pill .ft { font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 4px; flex-shrink: 0; }
+  .ft-date   { background: #dbeafe; color: #1e40af; }
+  .ft-number { background: #dcfce7; color: #15803d; }
+  .ft-string { background: #fef9c3; color: #854d0e; }
+  .section-label { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 10px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip {
+    padding: 7px 13px; border-radius: 20px; font-size: 12px; font-weight: 500;
+    background: #f1f5f9; border: 1px solid var(--border);
+    cursor: pointer; transition: background 0.15s, border-color 0.15s; position: relative;
+  }
+  .chip:hover { background: #e2e8f0; border-color: #cbd5e1; }
+  .chip .chip-rationale {
+    display: none; position: absolute; bottom: calc(100% + 6px); left: 0;
+    background: #1e293b; color: #e2e8f0; font-size: 11px; padding: 7px 10px;
+    border-radius: 6px; max-width: 280px; white-space: normal;
+    z-index: 10; line-height: 1.4; pointer-events: none; box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+  }
+  .chip:hover .chip-rationale { display: block; }
+
+  /* ── Report Builder ── */
+  .builder-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+    gap: 14px; margin-bottom: 18px;
+  }
+  .builder-field { min-width: 0; }   /* prevent grid blowout */
+
+  .filter-section { border-top: 1px solid var(--border); padding-top: 16px; margin-top: 2px; }
+  .filter-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 14px; margin-top: 12px;
+  }
+  /* Multi-select: show as a visible list */
+  select[multiple] { padding: 4px 0; height: auto; }
+  select[multiple] option { padding: 4px 10px; }
+  .hint-text { font-size: 11px; color: var(--muted); margin-top: 4px; line-height: 1.4; }
+
+  /* ── Report output ── */
+  .report-header { margin-bottom: 16px; }
+  .report-title    { font-size: 18px; font-weight: 700; color: var(--text); }
+  .report-subtitle { font-size: 13px; color: var(--muted); margin-top: 3px; }
+  #chartWrap { position: relative; width: 100%; height: 380px; }
+  .export-row { display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
+
+  /* ── Table ── */
+  .col-picker { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+  .col-cb { display: flex; align-items: center; gap: 5px; font-size: 12px; cursor: pointer; }
+  .col-cb input { cursor: pointer; }
+  .tbl-wrap { overflow-x: auto; max-height: 420px; overflow-y: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { position: sticky; top: 0; background: #f8fafc; border-bottom: 2px solid var(--border); padding: 8px 12px; text-align: left; font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; white-space: nowrap; }
+  td { padding: 7px 12px; border-bottom: 1px solid #f1f5f9; }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: #f8fafc; }
+
+  /* ── Print ── */
+  @media print {
+    header, #connectionCard, #overviewCard, #builderCard, .btn-row, .export-row { display: none !important; }
+    body { background: #fff; }
+    .card { box-shadow: none; border: none; }
+    #reportCard { display: block !important; }
+    #chartWrap { height: 500px !important; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">rw<span>2</span></div>
+  <div class="tagline">Report Writer &amp; Data Visualiser</div>
+</header>
+
+<main>
+
+  <!-- Connection -->
+  <div class="card" id="connectionCard">
+    <div class="card-header"><h2>Connect to Report API</h2></div>
+    <div class="card-body">
+      <div class="row">
+        <div class="grow">
+          <label for="apiUrl">Report API URL</label>
+          <input type="text" id="apiUrl" placeholder="https://example.com/api/report?token=… (leave blank to use mock data)" />
+        </div>
+        <button class="btn btn-primary" onclick="loadData()">Load Data</button>
+      </div>
+      <div id="loadStatus" class="status"></div>
+    </div>
+  </div>
+
+  <!-- Overview -->
+  <div class="card" id="overviewCard" style="display:none">
+    <div class="card-header">
+      <h2>Dataset Overview</h2>
+      <span class="badge" id="recBadge"></span>
+    </div>
+    <div class="card-body">
+      <p class="summary-text" id="summaryText"></p>
+      <div class="section-label">Fields detected</div>
+      <div class="field-grid" id="fieldGrid"></div>
+      <div class="section-label">Suggested reports — click to load</div>
+      <div class="chips" id="suggChips"></div>
+    </div>
+  </div>
+
+  <!-- Report Builder -->
+  <div class="card" id="builderCard" style="display:none">
+    <div class="card-header"><h2>Report Builder</h2></div>
+    <div class="card-body">
+
+      <!-- Primary controls -->
+      <div class="builder-grid">
+
+        <div class="builder-field">
+          <label for="bChartType">Chart type</label>
+          <select id="bChartType" onchange="onChartTypeChange()">
+            <option value="bar">Bar</option>
+            <option value="horizontalBar">Horizontal Bar</option>
+            <option value="line">Line</option>
+            <option value="area">Area</option>
+            <option value="pie">Pie</option>
+            <option value="doughnut">Doughnut</option>
+            <option value="stackedBar">Stacked Bar</option>
+            <option value="heatmap">Heatmap</option>
+            <option value="scatter">Scatter</option>
+            <option value="table">Table</option>
+          </select>
+        </div>
+
+        <div class="builder-field" id="groupByWrap">
+          <label for="bGroupBy">Group by (X axis)</label>
+          <select id="bGroupBy" onchange="onGroupByChange()"></select>
+        </div>
+
+        <div class="builder-field" id="breakByWrap" style="display:none">
+          <label for="bBreakBy">Break by (series)</label>
+          <select id="bBreakBy">
+            <option value="">(none)</option>
+          </select>
+        </div>
+
+        <div class="builder-field" id="datePeriodWrap" style="display:none">
+          <label for="bDatePeriod">Date granularity</label>
+          <select id="bDatePeriod">
+            <option value="day">Day</option>
+            <option value="week">Week</option>
+            <option value="month" selected>Month</option>
+            <option value="quarter">Quarter</option>
+            <option value="year">Year</option>
+          </select>
+        </div>
+
+        <div class="builder-field">
+          <label for="bAggType">Aggregation</label>
+          <select id="bAggType" onchange="onAggChange()">
+            <option value="count">Count</option>
+            <option value="sum">Sum</option>
+            <option value="avg">Average</option>
+            <option value="min">Min</option>
+            <option value="max">Max</option>
+          </select>
+        </div>
+
+        <div class="builder-field" id="aggFieldWrap" style="display:none">
+          <label for="bAggField">Measure field</label>
+          <select id="bAggField"></select>
+        </div>
+
+      </div><!-- /builder-grid -->
+
+      <!-- Filter controls (populated dynamically) -->
+      <div id="filterControls"></div>
+
+      <div class="btn-row">
+        <button class="btn btn-primary" onclick="runReport()">Generate</button>
+        <button class="btn btn-ghost"   onclick="resetBuilder()">Reset</button>
+      </div>
+      <div id="builderStatus" class="status"></div>
+
+    </div>
+  </div>
+
+  <!-- Report output -->
+  <div class="card" id="reportCard" style="display:none">
+    <div class="card-header"><h2>Report</h2></div>
+    <div class="card-body">
+      <div class="report-header">
+        <div class="report-title"    id="reportTitle"></div>
+        <div class="report-subtitle" id="reportSubtitle"></div>
+      </div>
+      <div id="chartWrap"><canvas id="chartCanvas"></canvas></div>
+      <div class="export-row">
+        <button class="btn btn-secondary" onclick="exportPNG()">⬇ PNG</button>
+        <button class="btn btn-secondary" onclick="exportHTML()">⬇ HTML</button>
+        <button class="btn btn-ghost"     onclick="window.print()">🖨 Print</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Table output -->
+  <div class="card" id="tableCard" style="display:none">
+    <div class="card-header"><h2>Data Table</h2><span class="badge" id="tableBadge"></span></div>
+    <div class="card-body">
+      <div class="section-label">Columns to display</div>
+      <div class="col-picker" id="colPicker"></div>
+      <div class="tbl-wrap"><table id="dataTable"><thead></thead><tbody></tbody></table></div>
+      <div class="export-row">
+        <button class="btn btn-secondary" onclick="exportCSV()">⬇ CSV</button>
+        <button class="btn btn-ghost"     onclick="window.print()">🖨 Print</button>
+      </div>
+    </div>
+  </div>
+
+</main>
+
+<script>
+// ── State ────────────────────────────────────────────────────────────────────
+let rawData      = [];
+let fieldMeta    = [];
+let sliceOptions = null;   // from analyser: { dimensions, measures }
+let chartInst    = null;
+let pendingRows  = null;
+
+// ── Utilities ─────────────────────────────────────────────────────────────────
+function show(id)  { document.getElementById(id).style.display = 'block'; }
+function hide(id)  { document.getElementById(id).style.display = 'none'; }
+function setStatus(id, type, msg) { const el = document.getElementById(id); el.className = `status ${type}`; el.innerHTML = msg; }
+function clearStatus(id)          { const el = document.getElementById(id); el.className = 'status'; el.textContent = ''; }
+
+// ── Load data ─────────────────────────────────────────────────────────────────
+async function loadData() {
+  const url = document.getElementById('apiUrl').value.trim();
+  setStatus('loadStatus', 'info', '<span class="spinner"></span>Fetching data…');
+
+  try {
+    const fetchRes = await fetch(`/api/data?url=${encodeURIComponent(url)}`);
+    const fetched  = await fetchRes.json();
+    if (!fetchRes.ok) throw new Error(fetched.error || 'Fetch failed');
+
+    // Normalise: server may return { rows, schema } or a raw array
+    let rows = Array.isArray(fetched)        ? fetched
+             : Array.isArray(fetched.rows)   ? fetched.rows
+             : Array.isArray(fetched.data)   ? fetched.data
+             : null;
+    if (!rows) throw new Error('Could not locate a data array in the API response');
+    if (rows.length === 0) throw new Error('API returned 0 records');
+    rawData = rows;
+
+    setStatus('loadStatus', 'info', '<span class="spinner"></span>Analysing schema…');
+    const anaRes = await fetch('/api/analyse', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ data: rows })
+    });
+    const ana = await anaRes.json();
+    if (!anaRes.ok) throw new Error(ana.error || 'Analysis failed');
+
+    fieldMeta    = ana.fields;
+    sliceOptions = ana.sliceOptions;
+
+    renderOverview(ana.summary, ana.fields, ana.suggestions, rows.length);
+    populateBuilder(ana.sliceOptions, ana.fields);
+
+    setStatus('loadStatus', 'success', `✓ ${rows.length.toLocaleString()} records loaded.`);
+    show('overviewCard');
+    show('builderCard');
+  } catch (e) {
+    setStatus('loadStatus', 'error', '✗ ' + e.message);
+  }
+}
+
+// ── Overview ──────────────────────────────────────────────────────────────────
+function renderOverview(summary, fields, suggestions, count) {
+  document.getElementById('summaryText').textContent = summary;
+  document.getElementById('recBadge').textContent    = count.toLocaleString() + ' records';
+
+  document.getElementById('fieldGrid').innerHTML = fields.map(f => {
+    let detail = f.type === 'date'   ? `${f.min} → ${f.max}`
+               : f.type === 'number' ? `avg ${f.avg}`
+               :                       `${f.distinctCount} values`;
+    return `<div class="field-pill">
+      <span class="ft ft-${f.type}">${f.type}</span>
+      <span><strong>${f.name}</strong> · ${detail}</span>
+    </div>`;
+  }).join('');
+
+  document.getElementById('suggChips').innerHTML = suggestions.map(s =>
+    `<div class="chip" onclick='applyConfig(${JSON.stringify(s.config)})'>
+      ${s.label}
+      <span class="chip-rationale">${s.rationale}</span>
+    </div>`
+  ).join('');
+}
+
+// ── Builder: populate controls from sliceOptions ──────────────────────────────
+function populateBuilder(slice, fields) {
+  const { dimensions, measures } = slice;
+
+  // Group-by options: all canGroupBy dimensions
+  const groupSel = document.getElementById('bGroupBy');
+  groupSel.innerHTML = dimensions
+    .filter(d => d.canGroupBy)
+    .map(d => `<option value="${d.field}">${d.field} (${d.type})</option>`)
+    .join('');
+
+  // Break-by options: all canBreakBy dimensions
+  const breakSel = document.getElementById('bBreakBy');
+  breakSel.innerHTML = '<option value="">(none)</option>' +
+    dimensions
+      .filter(d => d.canBreakBy)
+      .map(d => `<option value="${d.field}">${d.field}</option>`)
+      .join('');
+
+  // Measure field options
+  const aggFieldSel = document.getElementById('bAggField');
+  aggFieldSel.innerHTML = measures
+    .map(m => `<option value="${m.field}">${m.field}</option>`)
+    .join('');
+
+  // Filter controls
+  populateFilterControls(slice);
+
+  // Sync visibility
+  onGroupByChange();
+  onChartTypeChange();
+}
+
+function populateFilterControls(slice) {
+  const { dimensions } = slice;
+  let html = '';
+
+  // Date range
+  const dateDim = dimensions.find(d => d.type === 'date');
+  if (dateDim) {
+    html += `
+    <div class="filter-section">
+      <div class="section-label">Date range — ${dateDim.field}</div>
+      <div class="row" style="margin-top:10px">
+        <div class="grow"><label for="bDateFrom">From</label><input type="text" id="bDateFrom" placeholder="YYYY-MM-DD"></div>
+        <div class="grow"><label for="bDateTo">To</label><input type="text" id="bDateTo" placeholder="YYYY-MM-DD"></div>
+      </div>
+    </div>`;
+  }
+
+  // Value filters (one multiselect per filterable string dimension)
+  const strDims = dimensions.filter(d => d.type === 'string' && d.filterValues && d.filterValues.length > 0);
+  if (strDims.length) {
+    html += `<div class="filter-section"><div class="section-label">Value filters</div><div class="filter-grid">`;
+    strDims.forEach(d => {
+      const size = Math.min(5, d.filterValues.length);
+      html += `<div>
+        <label>${d.field}</label>
+        <select id="vf_${d.field}" multiple size="${size}">
+          ${d.filterValues.map(v => `<option value="${v}">${v}</option>`).join('')}
+        </select>
+        <p class="hint-text">
+          ${d.truncated ? `Top 100 of ${d.valuesTotal} values shown. ` : ''}
+          Hold Ctrl / ⌘ to select multiple. No selection = no filter.
+        </p>
+      </div>`;
+    });
+    html += `</div></div>`;
+  }
+
+  document.getElementById('filterControls').innerHTML = html;
+}
+
+// ── Builder: visibility toggles ───────────────────────────────────────────────
+function onChartTypeChange() {
+  const ct = document.getElementById('bChartType').value;
+  const noGrouping = ['scatter', 'table'].includes(ct);
+  const hasBreak   = ['stackedBar', 'heatmap'].includes(ct);
+
+  document.getElementById('groupByWrap').style.display    = noGrouping ? 'none' : '';
+  document.getElementById('breakByWrap').style.display    = hasBreak   ? ''     : 'none';
+  document.getElementById('aggFieldWrap').style.display   =
+    document.getElementById('bAggType').value !== 'count' ? '' : 'none';
+  onGroupByChange();
+}
+
+function onGroupByChange() {
+  const selected = document.getElementById('bGroupBy').value;
+  const isDate   = fieldMeta.some(f => f.name === selected && f.type === 'date');
+  document.getElementById('datePeriodWrap').style.display = isDate ? '' : 'none';
+}
+
+function onAggChange() {
+  const isCount = document.getElementById('bAggType').value === 'count';
+  document.getElementById('aggFieldWrap').style.display = isCount ? 'none' : '';
+}
+
+// ── Builder: apply a suggestion config (chip click) ───────────────────────────
+function applyConfig(cfg) {
+  const set = (id, val) => { if (val != null) { const el = document.getElementById(id); if (el) el.value = val; } };
+
+  set('bChartType',  cfg.chartType);
+  set('bGroupBy',    cfg.groupField);
+  set('bBreakBy',    cfg.breakField || '');
+  set('bDatePeriod', cfg.datePeriod || 'month');
+  set('bAggType',    cfg.aggType    || 'count');
+  set('bAggField',   cfg.aggField);
+
+  onChartTypeChange();
+  onAggChange();
+  onGroupByChange();
+
+  runReport();
+}
+
+// ── Builder: reset ────────────────────────────────────────────────────────────
+function resetBuilder() {
+  document.getElementById('bAggType').value    = 'count';
+  document.getElementById('bChartType').value  = 'bar';
+  document.getElementById('bBreakBy').value    = '';
+  document.getElementById('bDatePeriod').value = 'month';
+
+  // Clear date inputs
+  ['bDateFrom','bDateTo'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+
+  // Clear all multiselect value filters
+  document.querySelectorAll('[id^="vf_"]').forEach(sel => {
+    [...sel.options].forEach(o => { o.selected = false; });
+  });
+
+  onChartTypeChange();
+  clearStatus('builderStatus');
+}
+
+// ── Builder: collect filters from the form ────────────────────────────────────
+function collectFilters() {
+  const filters = {};
+
+  const dateFrom = document.getElementById('bDateFrom')?.value?.trim();
+  const dateTo   = document.getElementById('bDateTo')?.value?.trim();
+  if (dateFrom) filters.date_from = dateFrom;
+  if (dateTo)   filters.date_to   = dateTo;
+
+  (sliceOptions?.dimensions || []).filter(d => d.type === 'string' && d.filterValues?.length).forEach(d => {
+    const sel = document.getElementById(`vf_${d.field}`);
+    if (!sel) return;
+    const chosen = [...sel.selectedOptions].map(o => o.value);
+    if (chosen.length) filters[d.field] = chosen;
+  });
+
+  return filters;
+}
+
+// ── Builder: apply filters to raw data ───────────────────────────────────────
+function applyFilters(rows, filters) {
+  const dateFld  = fieldMeta.find(f => f.type === 'date');
+  const dateFrom = filters.date_from ? new Date(filters.date_from) : null;
+  const dateTo   = filters.date_to   ? new Date(filters.date_to)   : null;
+
+  return rows.filter(row => {
+    if (dateFld && (dateFrom || dateTo)) {
+      const d = new Date(row[dateFld.name]);
+      if (isNaN(d)) return false;
+      if (dateFrom && d < dateFrom) return false;
+      if (dateTo   && d > dateTo)   return false;
+    }
+    for (const [field, allowed] of Object.entries(filters)) {
+      if (field === 'date_from' || field === 'date_to') continue;
+      const vals = Array.isArray(allowed) ? allowed : [String(allowed)];
+      if (!vals.includes(String(row[field] ?? ''))) return false;
+    }
+    return true;
+  });
+}
+
+// ── Builder: generate report ──────────────────────────────────────────────────
+function runReport() {
+  if (!rawData.length) { setStatus('builderStatus', 'error', 'Load data first.'); return; }
+
+  const chartType  = document.getElementById('bChartType').value;
+  const groupField = document.getElementById('bGroupBy').value  || null;
+  const breakField = document.getElementById('bBreakBy').value  || null;
+  const datePeriod = document.getElementById('bDatePeriod').value || 'month';
+  const aggType    = document.getElementById('bAggType').value   || 'count';
+  const aggField   = document.getElementById('bAggField').value  || null;
+
+  // Apply form filters to raw data
+  const filters = collectFilters();
+  const data    = Object.keys(filters).length ? applyFilters(rawData, filters) : rawData;
+
+  if (data.length === 0) {
+    setStatus('builderStatus', 'error', 'No records match the current filters.');
+    return;
+  }
+  clearStatus('builderStatus');
+
+  // Effective group field: use first date field as fallback if none chosen
+  const effectiveGroup = groupField || fieldMeta.find(f => f.type === 'date')?.name || null;
+
+  const cfg = { chartType, groupField: effectiveGroup, breakField, datePeriod, aggType, aggField };
+  const title = autoTitle(cfg);
+  const subtitle = `${data.length.toLocaleString()} records${Object.keys(filters).length ? ' (filtered)' : ''}`;
+
+  if (chartType === 'table') {
+    pendingRows = data;
+    renderTable(data, null);
+    return;
+  }
+
+  const { chartConfig } = buildChartConfig(cfg, data);
+  if (!chartConfig) {
+    setStatus('builderStatus', 'error', 'Cannot build this chart with the selected options — try a different combination.');
+    return;
+  }
+  renderChart(chartConfig, title, subtitle);
+}
+
+function autoTitle(cfg) {
+  const { chartType, groupField, breakField, aggType, aggField } = cfg;
+  const aggLabel = aggType === 'count' ? 'Count' : `${aggType[0].toUpperCase() + aggType.slice(1)} of ${aggField}`;
+  if (chartType === 'scatter')  return `${cfg.xField || '?'} vs ${cfg.yField || '?'}`;
+  if (chartType === 'heatmap')  return `${groupField} × ${breakField}`;
+  if (chartType === 'stackedBar' && breakField) return `${aggLabel} by ${groupField} & ${breakField}`;
+  if (groupField) return `${aggLabel} by ${groupField}`;
+  return aggLabel;
+}
+
+// ── Aggregation helpers ───────────────────────────────────────────────────────
+function formatGroupKey(value, period) {
+  const d = new Date(value);
+  if (isNaN(d.getTime()) || !period) return String(value ?? '(blank)');
+  if (period === 'year')    return String(d.getFullYear());
+  if (period === 'quarter') return `${d.getFullYear()} Q${Math.floor(d.getMonth() / 3) + 1}`;
+  if (period === 'month')   return d.toLocaleDateString('en-GB', { year: 'numeric', month: 'short' });
+  if (period === 'week') {
+    const tmp = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+    tmp.setUTCDate(tmp.getUTCDate() + 4 - (tmp.getUTCDay() || 7));
+    const y1 = new Date(Date.UTC(tmp.getUTCFullYear(), 0, 1));
+    return `${tmp.getUTCFullYear()} W${Math.ceil((((tmp - y1) / 86400000) + 1) / 7)}`;
+  }
+  if (period === 'day') return d.toISOString().split('T')[0];
+  return d.toLocaleDateString('en-GB', { year: 'numeric', month: 'short' });
+}
+
+function groupBy(rows, field, aggType, aggField, datePeriod) {
+  const isDate = fieldMeta.find(f => f.name === field)?.type === 'date';
+  const bucket = {};
+  rows.forEach(row => {
+    const key = isDate ? formatGroupKey(row[field], datePeriod) : String(row[field] ?? '(blank)');
+    if (!bucket[key]) bucket[key] = { count: 0, sum: 0, min: Infinity, max: -Infinity };
+    bucket[key].count++;
+    const v = parseFloat(row[aggField]);
+    if (!isNaN(v)) { bucket[key].sum += v; bucket[key].min = Math.min(bucket[key].min, v); bucket[key].max = Math.max(bucket[key].max, v); }
+  });
+  const labels = Object.keys(bucket);
+  const values = labels.map(k => {
+    const m = bucket[k];
+    if (aggType === 'sum') return m.sum;
+    if (aggType === 'avg') return m.count ? Math.round((m.sum / m.count) * 100) / 100 : 0;
+    if (aggType === 'min') return m.min === Infinity  ? 0 : m.min;
+    if (aggType === 'max') return m.max === -Infinity ? 0 : m.max;
+    return m.count;
+  });
+  return { labels, values };
+}
+
+function pivot(rows, groupField, breakField, aggType, aggField, datePeriod) {
+  const isDate  = fieldMeta.find(f => f.name === groupField)?.type === 'date';
+  const gkey    = r => isDate ? formatGroupKey(r[groupField], datePeriod) : String(r[groupField] ?? '');
+  const bkey    = r => String(r[breakField] ?? '');
+  const allG    = [...new Set(rows.map(gkey))];
+  const allB    = [...new Set(rows.map(bkey))];
+  const cube    = {};
+  rows.forEach(r => {
+    const g = gkey(r), b = bkey(r);
+    if (!cube[g])     cube[g] = {};
+    if (!cube[g][b])  cube[g][b] = { count: 0, sum: 0, min: Infinity, max: -Infinity };
+    const m = cube[g][b], v = parseFloat(r[aggField]);
+    m.count++;
+    if (!isNaN(v)) { m.sum += v; m.min = Math.min(m.min, v); m.max = Math.max(m.max, v); }
+  });
+  const pick = m => {
+    if (!m) return 0;
+    if (aggType === 'sum') return m.sum;
+    if (aggType === 'avg') return m.count ? Math.round((m.sum / m.count) * 100) / 100 : 0;
+    if (aggType === 'min') return m.min === Infinity  ? 0 : m.min;
+    if (aggType === 'max') return m.max === -Infinity ? 0 : m.max;
+    return m.count;
+  };
+  return { labels: allG, series: allB.map(b => ({ name: b, values: allG.map(g => pick(cube[g]?.[b])) })) };
+}
+
+function makeHeatmap(rows, xField, yField) {
+  const xVals = [...new Set(rows.map(r => String(r[xField] ?? '')))];
+  const yVals = [...new Set(rows.map(r => String(r[yField] ?? '')))];
+  const tally = {};
+  rows.forEach(r => { const k = `${r[xField]}|${r[yField]}`; tally[k] = (tally[k] || 0) + 1; });
+  return { xLabels: xVals, yLabels: yVals, cells: xVals.flatMap(x => yVals.map(y => ({ x, y, v: tally[`${x}|${y}`] || 0 }))) };
+}
+
+// ── Chart config builder ──────────────────────────────────────────────────────
+function buildChartConfig(cfg, data) {
+  const { chartType, groupField, breakField, datePeriod, aggType, aggField } = cfg;
+
+  if (chartType === 'scatter') {
+    const numFs = fieldMeta.filter(f => f.type === 'number');
+    if (numFs.length < 2) return {};
+    const pts = data.map(r => ({ x: parseFloat(r[numFs[0].name]), y: parseFloat(r[numFs[1].name]) })).filter(p => !isNaN(p.x) && !isNaN(p.y));
+    return { chartConfig: ChartBuilders.scatterConfig({ points: pts, xLabel: numFs[0].name, yLabel: numFs[1].name, title: '' }) };
+  }
+
+  if (chartType === 'heatmap') {
+    const xF = groupField || fieldMeta.find(f => f.type === 'string')?.name;
+    const yF = breakField || fieldMeta.filter(f => f.type === 'string')[1]?.name;
+    if (!xF || !yF) return {};
+    const { xLabels, yLabels, cells } = makeHeatmap(data, xF, yF);
+    return { chartConfig: ChartBuilders.heatmapConfig({ xLabels, yLabels, cells }) };
+  }
+
+  if (chartType === 'stackedBar') {
+    if (!groupField || !breakField) return {};
+    const { labels, series } = pivot(data, groupField, breakField, aggType, aggField, datePeriod);
+    return { chartConfig: ChartBuilders.stackedBarConfig({ labels, series }) };
+  }
+
+  if (!groupField) return {};
+  const { labels, values } = groupBy(data, groupField, aggType, aggField, datePeriod);
+
+  if (chartType === 'bar')           return { chartConfig: ChartBuilders.barConfig({ labels, values, title: '' }) };
+  if (chartType === 'horizontalBar') return { chartConfig: ChartBuilders.barConfig({ labels, values, title: '', horizontal: true }) };
+  if (chartType === 'line')          return { chartConfig: ChartBuilders.lineConfig({ labels, values, title: '' }) };
+  if (chartType === 'area')          return { chartConfig: ChartBuilders.lineConfig({ labels, values, title: '', fill: true }) };
+  if (chartType === 'pie')           return { chartConfig: ChartBuilders.pieConfig({ labels, values }) };
+  if (chartType === 'doughnut')      return { chartConfig: ChartBuilders.pieConfig({ labels, values, doughnut: true }) };
+  return {};
+}
+
+// ── Render chart ──────────────────────────────────────────────────────────────
+function renderChart(config, title, subtitle) {
+  const wrap = document.getElementById('chartWrap');
+  if (chartInst) { chartInst.destroy(); chartInst = null; }
+  wrap.innerHTML = '<canvas id="chartCanvas"></canvas>';
+
+  const isHeatmap = config.type === 'matrix';
+  if (isHeatmap) {
+    const yCount = [...new Set((config.data?.datasets?.[0]?.data || []).map(d => d.y))].length || 6;
+    wrap.style.height = Math.max(300, Math.min(700, yCount * 40 + 80)) + 'px';
+  } else {
+    wrap.style.height = '380px';
+  }
+
+  document.getElementById('reportTitle').textContent    = title;
+  document.getElementById('reportSubtitle').textContent = subtitle;
+
+  chartInst = new Chart(document.getElementById('chartCanvas').getContext('2d'), config);
+  show('reportCard');
+  hide('tableCard');
+  document.getElementById('reportCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+// ── Render table ──────────────────────────────────────────────────────────────
+function renderTable(rows, cols) {
+  const allCols = cols || (fieldMeta.length ? fieldMeta.map(f => f.name) : Object.keys(rows[0] || {}));
+  document.getElementById('colPicker').innerHTML = allCols.map(c =>
+    `<label class="col-cb"><input type="checkbox" value="${c}" checked onchange="refreshTable()"> ${c}</label>`
+  ).join('');
+  refreshTable(rows);
+  document.getElementById('tableBadge').textContent = rows.length.toLocaleString() + ' rows';
+  show('tableCard'); hide('reportCard');
+  document.getElementById('tableCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function refreshTable(rows) {
+  const src     = rows || pendingRows || rawData;
+  const checked = [...document.querySelectorAll('#colPicker input:checked')].map(i => i.value);
+  if (!checked.length) return;
+  document.querySelector('#dataTable thead').innerHTML = '<tr>' + checked.map(c => `<th>${c}</th>`).join('') + '</tr>';
+  document.querySelector('#dataTable tbody').innerHTML = src.slice(0, 1000).map(r =>
+    '<tr>' + checked.map(c => `<td>${r[c] ?? ''}</td>`).join('') + '</tr>'
+  ).join('');
+}
+
+// ── Export ────────────────────────────────────────────────────────────────────
+function exportPNG() {
+  if (!chartInst) return;
+  const a = document.createElement('a'); a.download = 'report.png';
+  a.href = chartInst.canvas.toDataURL('image/png'); a.click();
+}
+
+function exportHTML() {
+  if (!chartInst) return;
+  const img   = chartInst.canvas.toDataURL('image/png');
+  const title = document.getElementById('reportTitle').textContent;
+  const sub   = document.getElementById('reportSubtitle').textContent;
+  const html  = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${title}</title>
+<style>body{font-family:system-ui,sans-serif;padding:32px;max-width:900px;margin:auto}h1{font-size:22px}p{color:#64748b;margin:6px 0 20px}img{max-width:100%;border:1px solid #e2e8f0;border-radius:8px}</style></head>
+<body><h1>${title}</h1><p>${sub}</p><img src="${img}"></body></html>`;
+  const a = document.createElement('a'); a.download = 'report.html';
+  a.href = URL.createObjectURL(new Blob([html], { type: 'text/html' })); a.click();
+}
+
+function exportCSV() {
+  const checked = [...document.querySelectorAll('#colPicker input:checked')].map(i => i.value);
+  const src = pendingRows || rawData;
+  const lines = [checked.join(','), ...src.map(r =>
+    checked.map(c => { const v = String(r[c] ?? ''); return v.includes(',') ? `"${v.replace(/"/g,'""')}"` : v; }).join(',')
+  )];
+  const a = document.createElement('a'); a.download = 'data.csv';
+  a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' })); a.click();
+}
+</script>
+</body>
+</html>

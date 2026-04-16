@@ -1,0 +1,188 @@
+# Report Writer & Data Visualiser — Claude Code Project Prompts
+
+---
+
+## CLAUDE.md (Project System Prompt)
+
+Save this as `CLAUDE.md` in the root of your project folder.
+
+```markdown
+# Report Writer & Data Visualiser
+
+## Project Purpose
+This tool connects to an external reporting API, fetches raw data and schema,
+then intelligently suggests and renders reports (charts and tables) with
+slice-and-dice capability.
+
+## Architecture
+- `api/` — API client for fetching raw data and schema from the source system
+- `analyser/` — Schema analysis and report suggestion engine
+- `reports/` — Table and chart report renderers
+- `ui/` — Interactive CLI or web UI for report selection and filtering
+
+## Core Workflow
+1. Call the report API → receive raw JSON data + structure
+2. Analyse schema to identify dimensions, measures, date fields, categories
+3. Suggest appropriate report types (bar, line, pie, table, pivot)
+4. Allow user to select a report and choose slice/filter/group-by options
+5. Render the chosen visualisation
+
+## Conventions
+- Always validate API response schema before analysis
+- Separate data-fetching from rendering concerns
+- Report suggestions must include a rationale explaining why each is relevant
+- All chart output should be exportable (PNG, SVG, or HTML)
+```
+
+---
+
+## Phase 1 — API Client & Data Fetcher
+
+```
+Build an API client module in `api/client.js` (or .ts if we're using TypeScript).
+
+It should:
+- Accept a base URL and optional auth headers as config
+- Have a `fetchReportData(endpoint, params)` method that calls the report API
+- Return both the raw data rows AND the schema/structure metadata as separate objects
+- Handle errors gracefully with clear messages
+- Pretty-print a summary of what was returned: row count, field names, field types
+
+For now, mock the API response using this shape:
+{
+  "schema": {
+    "fields": [
+      { "name": "date", "type": "date" },
+      { "name": "region", "type": "string" },
+      { "name": "product", "type": "string" },
+      { "name": "revenue", "type": "number" },
+      { "name": "units_sold", "type": "number" }
+    ]
+  },
+  "data": [ ...rows... ]
+}
+
+Generate 50 rows of realistic mock data for testing.
+```
+
+---
+
+## Phase 2 — Schema Analyser & Report Suggester
+
+```
+Create an `analyser/schemaAnalyser.js` module that takes the schema and data
+returned by the API client and produces a list of suggested reports.
+
+It should automatically detect:
+- Dimensions — string/categorical fields suitable for grouping or filtering
+- Measures — numeric fields suitable for aggregation (sum, avg, count)
+- Time fields — date/datetime fields suitable for trend lines
+- High-cardinality vs low-cardinality fields (affects chart type suitability)
+
+Based on this detection, return a structured array of report suggestions like:
+
+[
+  {
+    "id": "revenue_by_region",
+    "title": "Revenue by Region",
+    "type": "bar_chart",
+    "rationale": "Region is a low-cardinality dimension; revenue is a measure",
+    "config": {
+      "xAxis": "region",
+      "yAxis": "revenue",
+      "aggregation": "sum"
+    }
+  },
+  {
+    "id": "revenue_over_time",
+    "title": "Revenue Over Time",
+    "type": "line_chart",
+    "rationale": "Date field detected; revenue is a continuous measure",
+    "config": {
+      "xAxis": "date",
+      "yAxis": "revenue",
+      "aggregation": "sum"
+    }
+  },
+  ...
+]
+
+Include at least: bar chart, line chart, pie chart (where appropriate),
+a summary table, and a pivot table suggestion.
+```
+
+---
+
+## Phase 3 — Slice & Dice Options
+
+```
+Extend the analyser to also return a `sliceOptions` object alongside the
+report suggestions. This should describe how the user can interactively
+filter and segment the data.
+
+For each dimension field, provide:
+- Available filter values (distinct values from the data)
+- Whether it can be used as a group-by axis
+- Whether it can be used as a chart series/breakdown
+
+For each measure field, provide:
+- Available aggregations: sum, average, min, max, count
+- Whether it can be used as a calculated ratio with another measure
+
+Return this as part of the analyser output so the UI layer can render
+filter/group-by controls dynamically.
+```
+
+---
+
+## Phase 4 — Report Renderer
+
+```
+Create a `reports/renderer.js` module that takes a report config (from the
+suggester) plus any user-selected filters/groupings, and renders the output.
+
+Support two output modes:
+1. Table mode — render an ASCII/markdown table to the terminal, or a
+   styled HTML table if running in browser context
+2. Chart mode — use Chart.js (or Recharts if React) to render the chart.
+   Output should be saveable as HTML with embedded data.
+
+The renderer should accept:
+- `reportConfig` — the suggestion object from the analyser
+- `data` — the raw rows
+- `filters` — e.g. `{ region: "North", date_from: "2024-01-01" }`
+- `groupBy` — optional override for the x-axis dimension
+- `outputMode` — "table" | "chart" | "both"
+```
+
+---
+
+## Phase 5 — Interactive UI / Orchestrator
+
+```
+Build an orchestrator in `index.js` that ties everything together as an
+interactive CLI tool using `inquirer` (or `@clack/prompts` for a nicer UI).
+
+Flow:
+1. Prompt for the API endpoint URL (or use a default/env var)
+2. Call the API client and fetch data
+3. Show a summary: "Found X rows, Y fields — analysing..."
+4. Display the list of suggested reports with their rationale
+5. Let the user select a report
+6. Show available slice/filter options for that report
+7. Let the user apply filters and choose groupings
+8. Render the result (table + chart)
+9. Ask if they want to run another report or export
+
+Make the tool re-runnable and stateless between sessions.
+```
+
+---
+
+## Tips for Using These Prompts in Claude Code
+
+- Run phases **one at a time** — get each working before moving to the next
+- Once your real API is available, replace the mock data in Phase 1 and re-run the analyser
+- Ask Claude to write tests at each phase, e.g.:
+  *"Write unit tests for the schema analyser covering edge cases like all-numeric schemas or single-column datasets"*
+- Use `/project:` slash commands to save frequently used prompts as shortcuts

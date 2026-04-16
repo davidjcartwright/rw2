@@ -1,0 +1,22 @@
+{
+  "name": "rw2",
+  "version": "1.0.0",
+  "description": "Report Writer & Data Visualiser",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "pkg": {
+    "targets": [
+      "node18-win-x64"
+    ],
+    "assets": [
+      "ui/**/*",
+      "reports/**/*"
+    ],
+    "outputPath": "dist"
+  },
+  "dependencies": {
+    "@clack/prompts": "^1.2.0"
+  }
+}

@@ -1,0 +1,25 @@
+# Report Writer & Data Visualiser called rw2
+
+## Project Purpose
+This tool connects to an external reporting API, fetches raw data and schema,
+then intelligently suggests and renders reports (charts and tables) with
+slice-and-dice capability.
+
+## Architecture
+- `api/` — API client for fetching raw data and schema from the source system
+- `analyser/` — Schema analysis and report suggestion engine
+- `reports/` — Table and chart report renderers
+- `ui/` — Interactive CLI or web UI for report selection and filtering
+
+## Core Workflow
+1. Call the report API → receive raw JSON data + structure
+2. Analyse schema to identify dimensions, measures, date fields, categories
+3. Suggest appropriate report types (bar, line, pie, table, pivot)
+4. Allow user to select a report and choose slice/filter/group-by options
+5. Render the chosen visualisation
+
+## Conventions
+- Always validate API response schema before analysis
+- Separate data-fetching from rendering concerns
+- Report suggestions must include a rationale explaining why each is relevant
+- All chart output should be exportable (PNG, SVG, or HTML)
